@@ -939,8 +939,26 @@ function fixCart49(arr){
 function normalize(st){
   st.dishes=st.dishes||[];st.stock=st.stock||[];st.days=st.days||{};st.shop=st.shop||[];st.settings=Object.assign({saving:20000},st.settings||{});st.del=st.del||{};st.cart=fixCart49(st.cart);st.buys=fixBuys49(st.buys);st.wish=st.wish||[];st.members=st.members||{};st.log=Array.isArray(st.log)?st.log:[];
   Object.keys(st.days).forEach(k=>{st.days[k]=Object.assign(blankDay(),st.days[k])});
+  if(st.arcBefore)arc55(st);
   return st;
 }
+/* 5.5: 공유 저장소(300KB 한도)가 차기 전에 오래된 달을 이 폰에 따로 보관하고 공유 내용에서는 뺀다. 기준일(arcBefore)은 가족 모두 같은 값을 따른다 */
+function arc55(st){const b=st.arcBefore;if(!b)return;const mv={},bv=[];
+  Object.keys(st.days).forEach(k=>{if(k<b)mv[k]=st.days[k]});
+  (st.buys||[]).forEach(x=>{if(x&&x.d&&x.d<b)bv.push(x)});
+  if(!Object.keys(mv).length&&!bv.length)return;
+  try{let a={};try{a=JSON.parse(localStorage.getItem('wd.arch')||'{}')||{}}catch(e){}
+    a.days=Object.assign(a.days||{},mv);a.buys=Object.assign(a.buys||{},Object.fromEntries(bv.map(x=>[x.id,x])));
+    localStorage.setItem('wd.arch',JSON.stringify(a))}catch(e){return}
+  Object.keys(mv).forEach(k=>delete st.days[k]);st.buys=(st.buys||[]).filter(x=>!(x&&x.d&&x.d<b))}
+let arcFull55=0;
+function fit55(st){try{const LIM=200000,GOAL=160000;if(JSON.stringify(st).length<=LIM)return false;
+  const t=todayISO(),floor=addDays(t,-183).slice(0,7)+'-01';let old=[...Object.keys(st.days),...(st.buys||[]).map(x=>x&&x.d).filter(Boolean)].sort()[0];if(!old)return false;
+  let m=old.slice(0,7)+'-01',ch=false;
+  for(let i=0;i<400;i++){const [y,mo]=m.split('-').map(Number);m=(mo===12?(y+1)+'-01':y+'-'+String(mo+1).padStart(2,'0'))+'-01';if(m>floor)break;
+    if(st.arcBefore&&m<=st.arcBefore)continue;st.arcBefore=m;arc55(st);ch=true;if(JSON.stringify(st).length<=GOAL)break}
+  if(JSON.stringify(st).length>280000&&!arcFull55){arcFull55=1;setTimeout(()=>{try{toast('가족 공유 저장 공간이 거의 찼어요. 설정 아래 도움말을 확인해 주세요')}catch(_){}},1200)}
+  return ch}catch(e){return false}}
 let S,last34=null,undo34=null,undoAt=0,pendCmt34=null;
 (function load(){
   let raw=null;
@@ -957,7 +975,7 @@ function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){
   try{localStorage.removeItem('wd.snaps');localStorage.setItem(KEY,JSON.stringify(S));return}catch(e2){}
   if(!saveFail48){saveFail48=1;setTimeout(()=>{try{toast('이 폰 저장 공간이 모자라 저장하지 못했어요. 사진·앱을 정리해 주세요')}catch(_){}},300)}}}
 /* 두 폰이 동시에 고쳐도 서로 지우지 않게: 메뉴·날짜마다 고친 시각(u)을 남기고, 지운 메뉴는 del에 기록해 합친다 */
-const noU=x=>{const {u,by,...r}=x;return JSON.stringify(r)};
+const noU=x=>{const {u,by,su,...r}=x;return JSON.stringify(r)};
 // 하나씩 합치는 목록: 메뉴, 장보기 메모, 먹고 싶어요
 const LISTS=['dishes','cart','wish','buys'];
 const snap=st=>({l:Object.fromEntries(LISTS.map(n=>[n,Object.fromEntries((st[n]||[]).map(x=>[x.id,noU(x)]))])),y:Object.fromEntries(Object.entries(st.days).map(([k,v])=>[k,noU(v)]))});
@@ -965,7 +983,8 @@ let base=snap(S);
 function stamp(){const now=Date.now();S.del=S.del||{};
   LISTS.forEach(n=>{const b=base.l[n]||{},ids=new Set();(S[n]||[]).forEach(x=>{ids.add(x.id);if(b[x.id]!==noU(x)){x.u=now;x.by=DEV}});
     Object.keys(b).forEach(id=>{if(!ids.has(id))S.del[id]=now})});
-  Object.entries(S.days).forEach(([k,v])=>{if(base.y[k]!==noU(v)){v.u=now;v.by=DEV}});
+  Object.entries(S.days).forEach(([k,v])=>{if(base.y[k]!==noU(v)){let o={};try{o=JSON.parse(base.y[k]||'{}')||{}}catch(e){}
+    const su=Object.assign({},v.su);Object.keys(v).forEach(f=>{if(f==='u'||f==='by'||f==='su')return;if(JSON.stringify(o[f])!==JSON.stringify(v[f]))su[f]=now});v.su=su;v.u=now;v.by=DEV}});
   const old=now-60*864e5;Object.keys(S.del).forEach(id=>{if(S.del[id]<old)delete S.del[id]});
   base=snap(S);}
 function save(){if(!guard34())return;const pc=pendCmt34;pendCmt34=null;try{if(!noLog37)logChg37()}catch(e){}stamp();S.updatedAt=Date.now();S.by=DEV;saveLocal();push();last34=snap34();if(pc&&pc.length)offerCmt35(pc)}
@@ -981,11 +1000,23 @@ function merge(L,R){let mine=false;const del=Object.assign({},R.del||{});
   Object.entries(L.members||{}).forEach(([k,v])=>{const r=members[k];if(!r||(v.u||0)>(r.u||0)){if(JSON.stringify(v)!==JSON.stringify(r))mine=true;members[k]=v}});
   const days={},rdy=R.days||{},ldy=L.days||{};
   new Set([...Object.keys(rdy),...Object.keys(ldy)]).forEach(k=>{const r=rdy[k],l=ldy[k];
-    if(l&&(!r||(l.u||0)>(r.u||0))){days[k]=l;if(noU(l)!==(r&&noU(r)))mine=true}else days[k]=r});
+    if(l&&r&&noU(l)!==noU(r)){const x=mergeDay55(l,r);days[k]=x;if(noU(x)!==noU(r))mine=true}
+    else if(l&&(!r||(l.u||0)>(r.u||0))){days[k]=l;if(noU(l)!==(r&&noU(r)))mine=true}else days[k]=r});
   const lg=mergeLog37(L.log,R.log);if(lg.mine)mine=true;
   const lNew=(L.updatedAt||0)>(R.updatedAt||0);if(lNew)mine=true;
-  const st=Object.assign({},lNew?L:R,lists,{log:lg.log,days,del,members,updatedAt:Math.max(L.updatedAt||0,R.updatedAt||0)});
+  const ab=[L.arcBefore,R.arcBefore].filter(Boolean).sort().pop();if(ab&&ab!==R.arcBefore)mine=true;
+  const st=Object.assign({},lNew?L:R,lists,{log:lg.log,days,del,members,updatedAt:Math.max(L.updatedAt||0,R.updatedAt||0)});if(ab)st.arcBefore=ab;
   return {st:normalize(st),mine};}
+/* 5.5: 같은 날을 두 폰이 따로 고쳤을 때 끼니(칸)마다 나중에 고친 쪽을 고른다. 칸별 시각(su)이 없는 옛 기록은 날 전체에서 나중 것을 따른다 */
+function mergeDay55(l,r){const win=(l.u||0)>=(r.u||0)?l:r;
+  const at=(x,f)=>x.su?(x.su[f]||0):(x.u||0);
+  const out=Object.assign({},win),su={};
+  new Set([...Object.keys(l),...Object.keys(r)]).forEach(f=>{if(f==='u'||f==='by'||f==='su')return;
+    const a=at(l,f),b=at(r,f);let v;
+    if(a>b)v=l[f];else if(b>a)v=r[f];else v=win[f];
+    if(v!==undefined)out[f]=v;else delete out[f];
+    const m=Math.max(a,b);if(m)su[f]=m});
+  out.su=su;out.u=Math.max(l.u||0,r.u||0);out.by=win.by;return out}
 
 const dish=id=>S.dishes.find(d=>d.id===id);
 const ga=w=>{const c=String(w).charCodeAt(String(w).length-1);return c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28?'이':'가'};
@@ -1915,7 +1946,7 @@ document.addEventListener('click',e=>{
     return toast('앞으로 2주 안에 빈 저녁이 없어요. 주간 계획에서 날짜를 눌러 넣어 주세요')}
   if(ds.cartdel){S.cart=S.cart.filter(x=>x.id!==ds.cartdel);save();renderCart();return}
   if(ds.calmove){calMonth=addMonths(calMonth,+ds.calmove);renderCal();return}
-  if(ds.pref){const [key,v]=ds.pref.split('|');PREFS[key]=+v;savePrefs();if(key==='fs')applyZoom();if(key==='ws'){weekStart=mondayOf(todayISO())}if(key==='dh'){dinnerSync53(true);if(+v>0&&window.AndroidExt&&window.AndroidExt.askNotify)window.AndroidExt.askNotify()}if(key==='nt'){const r=notiSync();if(+v===1&&r==='ask')toast('폰이 알림 허용을 물으면 [허용]을 눌러 주세요')}render();return}
+  if(ds.pref){const [key,v]=ds.pref.split('|');PREFS[key]=+v;savePrefs();if(key==='fs')applyZoom();if(key==='ws'){weekStart=mondayOf(todayISO())}if(key==='dh'){dinnerSync53(true);if(+v>0&&window.AndroidExt&&window.AndroidExt.askNotify){window.AndroidExt.askNotify();setTimeout(()=>toast('알림이 안 오면 폰 설정에서 이 앱 배터리를 ‘제한 없음’으로 해 주세요'),900)}}if(key==='nt'){const r=notiSync();if(+v===1&&r==='ask')toast('폰이 알림 허용을 물으면 [허용]을 눌러 주세요')}render();return}
   if(ds.mark){const [k,w]=ds.mark.split('|');return markDay(k,w)}
   if(ds.gonext){weekStart=addDays(mondayOf(todayISO()),7);renderPlan();return goTab('plan')}
   if(ds.away!==undefined){const day=getDay(ds.away);const v=ds.v==='1';if(day.away===v)return;day.away=v;const sp=reflow(ds.away);save();render();toast(v?`주 메뉴를 다음 집밥 날로 넘겼어요${sp?' (다음 주까지 밀림)':''}`:'다시 함께 먹는 날로 바꿨어요');return}
@@ -2016,16 +2047,21 @@ function changeMsg(oldU,oldC,oldW){
   if(ks.length)return `${who(S.days[ks[0]].by)} ${md(ks[0])}(${dow(ks[0])})${ks.length>1?` 외 ${ks.length-1}일`:''} 식단을 바꿨어요`;
   return '다른 폰에서 바뀐 내용을 반영했어요';
 }
+let okAt55=0;
+// 이 폰에서 아직 올리지 못한 고침이 다른 폰 변경에 밀린 날 수
+function lostDays55(a,b){try{return Object.keys(a.days).filter(k=>{const x=a.days[k],y=b.days[k];return x&&x.by===DEV&&(x.u||0)>okAt55&&(!y||noU(x)!==noU(y))}).length}catch(e){return 0}}
 function applyRemote(data){
   // 이 폰에서 아직 아무것도 안 바꿨으면(새로 설치) 공유 데이터를 그대로 받음
   if(!S.updatedAt){S=normalize(data);base=snap(S);last34=snap34();saveLocal();autoDone();render();return}
   const absSig=()=>{const o={},t=todayISO();Array.from({length:14},(_,i)=>addDays(t,i)).forEach(k=>['bf','lunch','dn'].forEach(ml=>absOf(k,ml).forEach(a=>{o[k+'|'+ml+'|'+a.n]=a.st})));return o};
   const oldAbs=absSig();const before=JSON.stringify(S),m=merge(S,normalize(data));lossGuard48(S,m.st);
+  const lost55=dirty?lostDays55(S,m.st):0;if(lost55)snapNow('다른 폰 변경 반영 전',0);
   const oldU=Object.fromEntries(Object.entries(S.days).map(([k,v])=>[k,v.u||0])),oldC=new Set(S.cart.map(x=>x.id)),oldW=new Set(S.wish.map(x=>x.id)),oldL=new Set((S.log||[]).map(x=>x.id));
   S=m.st;base=snap(S);last34=snap34();saveLocal();autoDone();
   if(JSON.stringify(S)!==before){render();
     const na=Object.entries(absSig()).find(([key,st])=>oldAbs[key]!==st&&key.split('|')[2]!==nameOf(DEV)),t0=todayISO();
     if(na&&PREFS.an!==0){const [k,ml,n]=na[0].split('|');toast(`${n} ${k===t0?'오늘':k===addDays(t0,1)?'내일':md(k)+'('+dow(k)+')'} ${MEALS[ml]} ${na[1]==='late'?'늦게 먹어요':'못 먹어요'}`)}
+    else if(lost55)toast('다른 폰 변경이 있어요 · 같은 날은 나중에 고친 쪽이에요',{t:'되돌리기',fn:()=>restoreSnap48(0)});
     else{const ne=(S.log||[]).filter(e=>!oldL.has(e.id)&&e.by!==DEV);
       if(ne.length)toast(logToast37(ne),{t:'변경 보기',fn:logSheet37});
       else if(data.by!==DEV)toast(changeMsg(oldU,oldC,oldW))}}
@@ -2036,15 +2072,19 @@ function applyRemote(data){
 function push(now){
   const c=syncCfg();if(!syncReady(c))return;dirty=true;clearTimeout(pushT);
   // 올리기 전에 공유 저장소의 최신 내용을 받아 합친 뒤 올림 (다른 폰이 추가한 메뉴를 덮어쓰지 않게)
-  pushT=setTimeout(()=>{
+  pushT=setTimeout(()=>{const t055=Date.now();
     fetch(refUrl(c)).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(v=>{
       let data=null;try{data=typeof v==='string'?JSON.parse(v):v}catch(e){}
       if(data&&(data.moved||data.deleted))return onRemote(data);
       let out=S;
-      if(data&&data.dishes){const m=merge(S,normalize(data));out=m.st;
-        if($('#modalRoot').innerHTML)pendingRemote=out;else if(JSON.stringify(out)!==JSON.stringify(S)){lossGuard48(S,out);S=out;base=snap(S);last34=snap34();saveLocal();render()}}
+      let fit=false;
+      if(data&&data.dishes){const m=merge(S,normalize(data));out=m.st;fit=fit55(out);const lost=lostDays55(S,out);if(lost)snapNow('다른 폰 변경 반영 전',0);
+        if($('#modalRoot').innerHTML)pendingRemote=out;else if(JSON.stringify(out)!==JSON.stringify(S)){lossGuard48(S,out);S=out;base=snap(S);last34=snap34();saveLocal();render();
+          if(lost)setTimeout(()=>toast('다른 폰 변경이 있어요 · 같은 날은 나중에 고친 쪽이에요',{t:'되돌리기',fn:()=>restoreSnap48(0)}),400)}}
+      else{fit=fit55(S);if(fit){saveLocal();base=snap(S)}}
+      if(fit)setTimeout(()=>{try{toast('오래된 달은 이 폰에 따로 보관했어요 · 공유는 계속돼요')}catch(_){}},900);
       return fetch(refUrl(c),{method:'PUT',body:JSON.stringify(JSON.stringify(out))});
-    }).then(r=>{if(r&&!r.ok)throw new Error(r.status);dirty=false;lastSync=new Date();setSync('on')})
+    }).then(r=>{if(r&&!r.ok)throw new Error(r.status);dirty=false;okAt55=t055;lastSync=new Date();setSync('on')})
       .catch(()=>setSync(navigator.onLine?'error':'offline'));
   },now?0:700);
 }
@@ -2158,7 +2198,7 @@ function joinFamily(raw,done){
       if(mode==='merge'){S=merge(S,normalize(data)).st}else{S=normalize(data);if(myN&&!nameOf(DEV)){S.members[DEV]={n:myN,u:Date.now()}}}
       base=snap(S);last34=snap34();saveLocal();autoDone();render();startSync();push(true);
       closeModal();done&&done();
-      openModal(`<img class="ob-ch" src="${IMG.family}" alt=""><h2>가족 식단표에 참여했어요</h2><p class="help">이제 가족이 오늘 메뉴를 바꾸면 이 화면에서 바로 보여요. 따로 할 일은 없어요.</p><div class="btnrow"><button class="btn primary" id="jdOk">확인</button></div>`,()=>{$('#jdOk').onclick=closeModal});
+      openModal(`<img class="ob-ch" src="${IMG.family}" alt=""><h2>가족 식단표에 참여했어요</h2><div class="wn"><ul style="margin:6px 0 4px"><li><span class="ic">👀</span><div><b>오늘 밥상에서 오늘 메뉴를 봐요</b><small>아침·점심·저녁이 한 화면에 나와요</small></div></li><li><span class="ic">🔄</span><div><b>가족이 바꾸면 바로 바뀌어요</b><small>따로 할 일은 없어요</small></div></li></ul></div><div class="btnrow"><button class="btn primary" id="jdOk">오늘 밥상 보기</button></div>`,()=>{$('#jdOk').onclick=()=>{closeModal();goTab('today');setTimeout(()=>{if(!nameOf(DEV)&&!$('#modalRoot').innerHTML)ensureName()},250)}});
     };
     if(!S.updatedAt)return apply('replace');
     openModal(`<h2>이 폰에 내 식단이 있어요</h2><p class="help">가족 식단표에 참여할게요. 이 폰에 있던 식단은 어떻게 할까요?</p>
@@ -2344,7 +2384,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   if(a==='famno'){try{localStorage.setItem('wd.famCard','1')}catch(_){}render()}});
 document.addEventListener('visibilitychange',()=>{notiSeen();if(!document.hidden)setTimeout(checkClip,700)});
 setTimeout(checkClip,900);setTimeout(maybeRate,6000);setInterval(maybeRate,30000);setTimeout(()=>{notiSync();notiSeen()},1500);
-const APP_VERSION='5.4';
+const APP_VERSION='5.5';
 const nwImp='좋아졌어요';
 /* ---------- 5.3: 저녁 알림 · 잘 먹었어요 · 생일 · 이번 주 밥상 · 나도 ---------- */
 let dn53last='';
@@ -2357,7 +2397,7 @@ function wishMe53(w){const v=w.v||[],me=nameOf(DEV).trim(),on=!!me&&v.includes(m
 function bdList53(){return Array.isArray(S.settings.bd)?S.settings.bd:[]}
 function bdText53(t){const [,m,d]=t.split('-').map(Number),L=bdList53().filter(b=>b.m===m&&b.d===d);return L.map(b=>` · ${/생일/.test(b.t)?'🎂':'🎉'} ${esc(b.t)}`).join('')}
 function renderSet53(){
-  const r=$('#dnRow53');if(r){r.hidden=!(window.AndroidExt&&window.AndroidExt.dinner);$('#dnSeg53').innerHTML=[[0,'끄기'],[16,'오후 4시'],[17,'5시'],[18,'6시']].map(([v,l])=>`<button data-pref="dh|${v}" class="${(PREFS.dh||0)===v?'on':''}">${l}</button>`).join('');$('#dnHelp53').textContent=(PREFS.dh||0)&&window.AndroidExt&&window.AndroidExt.canNotify&&!window.AndroidExt.canNotify()?'폰 설정에서 이 앱의 알림을 허용해 주세요':''}
+  const r=$('#dnRow53');if(r){r.hidden=!(window.AndroidExt&&window.AndroidExt.dinner);$('#dnSeg53').innerHTML=[[0,'끄기'],[16,'오후 4시'],[17,'5시'],[18,'6시']].map(([v,l])=>`<button data-pref="dh|${v}" class="${(PREFS.dh||0)===v?'on':''}">${l}</button>`).join('');$('#dnHelp53').textContent=!(PREFS.dh||0)?'':window.AndroidExt&&window.AndroidExt.canNotify&&!window.AndroidExt.canNotify()?'폰 설정에서 이 앱의 알림을 허용해 주세요':'안 오면 배터리를 ‘제한 없음’으로'}
   const m=$('#bdM53');if(m&&!m.options.length){m.innerHTML=Array.from({length:12},(_,i)=>`<option value="${i+1}">${i+1}월</option>`).join('');$('#bdD53').innerHTML=Array.from({length:31},(_,i)=>`<option value="${i+1}">${i+1}일</option>`).join('')}
   const l=$('#bdList53');if(l)l.innerHTML=bdList53().map((b,i)=>`<span class="chip">${esc(b.t)} <small>${b.m}/${b.d}</small> <button class="x" data-bddel53="${i}" aria-label="${esc(b.t)} 빼기">×</button></span>`).join('')}
 function weekStrip53(){
@@ -2405,6 +2445,7 @@ function restoreSnap48(i){const L=snaps48(),x=L[i];if(!x)return;let d;try{d=JSON
   last34=null;S.updatedAt=now;S.by=DEV;saveLocal();base=snap(S);push(true);render();closeModal();toast('이전 상태로 복원했어요')}
 function snapSheet48(){const L=snaps48(),f=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
   openModal(`<h2>자동 보관본</h2><p class="help" style="margin:0">업데이트 전·하루 한 번·메뉴를 지우기 전에 이 폰이 알아서 남겨 둔 상태예요. 눌러서 그때로 되돌릴 수 있어요. 돌아가기 전 상태도 하나 남겨 둬요.</p>
+  ${(()=>{try{const a=JSON.parse(localStorage.getItem('wd.arch')||'null'),n=a?Object.keys(a.days||{}).length:0;return n?`<p class="help" style="margin:6px 0 0">가족 공유 용량을 지키려고 오래된 식단 ${n}일치를 이 폰에 따로 보관 중이에요</p>`:''}catch(e){return ''}})()}
   ${L.length?L.map((x,i)=>`<div class="snrow"><b>${f(x.t)} · ${esc(x.why)}</b><small>메뉴 ${x.nd}개 · 식단 기록 ${x.ny}일</small><div class="btnrow" style="justify-content:flex-start;margin:4px 0 0"><button class="btn small" data-snrs="${i}">이 상태로 복원</button></div></div>`).join(''):'<p class="help">아직 보관본이 없어요. 앱을 쓰다 보면 저절로 쌓여요.</p>'}
   <div class="btnrow"><button class="btn primary" id="snClose">닫기</button></div>`,sh=>{$('#snClose').onclick=closeModal;sh.querySelectorAll('[data-snrs]').forEach(b=>b.onclick=()=>{const i=+b.dataset.snrs;confirmBox('이 보관본으로 지금 내용을 바꿀까요? (지금 상태도 하나 남겨 둬요)','복원',()=>restoreSnap48(i))})})}
 // 가족이 보낸 변경으로 메뉴가 줄면 알리고 되돌릴 수 있게
@@ -2669,6 +2710,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-cmt]');if(
 function pulse34(sel){setTimeout(()=>{const el=document.querySelector(`.tab.active ${sel}`);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('pulse34');setTimeout(()=>el.classList.remove('pulse34'),4500)}},350)}
 function whatsNew34(seen,manual){const only49=seen==='4.9',only48=seen==='4.8',only47=seen==='4.7',only46=seen==='4.6',only45=seen==='4.5',only42=seen==='4.0'||seen==='4.1',only44=seen==='4.4',only40=seen==='3.7'||seen==='3.8'||seen==='3.9',only37=seen==='3.6',only36=seen==='3.5',only35=seen==='3.4';
   const it=(ic,t,d,go,nw)=>`<li><span class="ic">${ic}</span><div><b>${t}${nw?` <span class="nw ${nw==='좋아졌어요'?'t-imp':nw==='고쳤어요'?'t-fix':''}" style="margin:0">${nw===1?'새로워요':nw}</span>`:''}</b><small>${d}</small>${go?`<button class="btn small" data-wngo="${go}">지금 해보기</button>`:''}</div></li>`;
+  const n55=it('🤝','두 폰이 같은 날을 고쳐도','같은 날을 두 폰에서 따로 고치면 아침·점심·저녁 칸마다 나중에 고친 쪽을 남겨요. 한쪽 변경이 밀리면 ‘다른 폰 변경이 있어요’로 알리고 바로 되돌릴 수 있어요.','','좋아졌어요')+it('🛟','공유 용량이 차기 전에 알아서 정리','기록이 아주 많아져도 가족 공유가 멈추지 않게, 오래된 달은 이 폰에 따로 보관해요. 설정이 따로 필요 없어요.','','좋아졌어요')+it('🔔','알림이 안 올 때 안내','저녁 메뉴 알림을 켜면 배터리 설정 안내가 한 줄 떠요.','dn53','좋아졌어요')+it('👋','가족 참여 첫 화면 안내','코드로 참여하면 오늘 밥상 보는 법을 크게 알려 줘요.','','좋아졌어요');
   const n53=it('🔔','오늘 저녁 메뉴 폰 알림','설정에서 켜면 오후에 한 줄로 알려요','dn53',1)+it('😋','잘 먹었어요','저녁 카드에서 한 번 누르면 돼요 (합계만)','yum53',1)+it('🎂','가족 생일·기념일','등록한 날 오늘 밥상에 한 줄로 떠요','bd53',1)+it('🛒','이번 주 밥상 → 장보기','메뉴를 누르면 메모의 재료를 담아요','wk53',1)+it('🙋','먹고 싶어요 · 나도','나도 먹고 싶으면 한 번 눌러요','wish53',1)+it('🌿','최근 30일 카드 간단히','영양 비율과 경고 문구를 뺐어요','',nwImp);
   const n49=it('🛠','장보기 달력·새 버전 알림 바로잡기','4.7·4.8에서 장 본 기록이 있는 폰은 앱을 켤 때 화면이 중간에 멈춰 장보기 달력이 비고 새 버전 알림이 안 떴어요. 고쳤고, 이상한 기록이 있어도 앱이 멈추지 않아요. 설정 맨 아래 ‘앱 버전’에서 새 버전 확인 결과를 볼 수 있어요.','','고쳤어요');
   const n50=it('🔔','새 버전 알림이 Google Play로 바뀌었어요','새 버전이 나오면 앱을 열 때 [나중에]·[업데이트] 창이 떠요. [업데이트]를 누르면 쓰는 동안 받아 두고, 다 받으면 [다시 시작]만 누르면 돼요. 누르기 전에는 아무것도 받지 않아요.','',1)+
@@ -2687,7 +2729,7 @@ function whatsNew34(seen,manual){const only49=seen==='4.9',only48=seen==='4.8',o
     it('📌','시작 화면 고르기','‘계획’ 화면 위의 [📌 시작 화면으로]를 누르면 앱을 열 때 주간 계획이나 월간 달력부터 보여요. (선택)','pin')+
     it('👩‍🍳','식단 담당','식단 화면 위의 ‘식단 담당’에서 식단을 정하는 사람을 정해요. 다른 가족은 보기만 하고 ‘못 먹어요’는 그대로 눌러요. (선택)','own')+
     it('🔑','가족 코드 참여 안내','코드가 틀렸는지, 연결이 안 되는지 나눠서 알려 줘요.','');
-  openModal(`<div class="wn"><h2>${manual?APP_VERSION+' 새 소식':'업데이트가 완료됐어요'}</h2><p class="help" style="margin-bottom:0">${manual?'':APP_VERSION+' 새로 바뀐 점이에요. '}쓰던 대로 쓰셔도 돼요. 필요할 때 골라 쓰는 기능이에요.</p><ul>`+n53+((seen==='5.1'||seen==='5.2')?'':(only49?n50:n50+(only48?n49:n49+(only47?n48:n48+(only46?n47:n47+(only45?n46:n46+(only44?n45:n42+(only42?'':n40)+(only42||only40?'':n37+(only37?'':n36+(only36?'':n35+(only35?'':n34)))))))))))+`</ul><div class="btnrow"><button class="btn primary" id="wnClose">닫기</button></div></div>`,()=>{
+  openModal(`<div class="wn"><h2>${manual?APP_VERSION+' 새 소식':'업데이트가 완료됐어요'}</h2><p class="help" style="margin-bottom:0">${manual?'':APP_VERSION+' 새로 바뀐 점이에요. '}쓰던 대로 쓰셔도 돼요. 필요할 때 골라 쓰는 기능이에요.</p><ul>`+n55+((seen==='5.3'||seen==='5.4')?'':n53)+((seen==='5.1'||seen==='5.2'||seen==='5.3'||seen==='5.4')?'':(only49?n50:n50+(only48?n49:n49+(only47?n48:n48+(only46?n47:n47+(only45?n46:n46+(only44?n45:n42+(only42?'':n40)+(only42||only40?'':n37+(only37?'':n36+(only36?'':n35+(only35?'':n34)))))))))))+`</ul><div class="btnrow"><button class="btn primary" id="wnClose">닫기</button></div></div>`,()=>{
     $('#wnClose').onclick=closeModal;
     document.querySelectorAll('[data-wngo]').forEach(b=>b.onclick=()=>{const g=b.dataset.wngo;closeModal();
       if(g==='rcp42'){goTab('cart');pulse34('.rcp42')}
@@ -2723,7 +2765,7 @@ function start34(){
 }
 document.addEventListener('toggle',e=>{const d=e.target;if(d.matches&&d.matches('details.sgrp')&&d.open&&/나와 우리 집/.test(d.textContent.slice(0,40)))nwDone('set')},true);
 
-const HISTORY=[["5.4",["장 본 기록을 열었을 때 품목이 3개만 보이고 나머지가 잘려 보이던 문제를 고쳤어요. 기록에는 6가지가 모두 있었고, 이제 화면을 밀어서 끝까지 볼 수 있어요.","[고른 것 사야 할 것에 담기] 버튼의 작은 글이 버튼 밖으로 나가던 것을 고쳤어요."]],["5.3",["오늘 저녁 메뉴를 폰 알림으로 알려 줘요 (설정에서 켜면, 기본은 꺼짐).","오늘 저녁 카드의 [😋 잘 먹었어요]를 한 번 누르면 가족 합계만 보여요.","가족 생일·기념일을 등록하면 그날 오늘 밥상에 한 줄로 알려 줘요.","장보기 위 ‘이번 주 밥상’에서 메뉴를 누르면 메모의 ‘재료: …’ 줄을 목록에 담아요.","먹고 싶어요에 [🙋 나도]가 생겼어요. 많이 눌린 메뉴가 식단 자동 짜기에 먼저 들어가요.","최근 30일 카드에서 탄수화물·단백질·지방 비율과 경고 문구를 뺐어요."]],["5.2",["영수증으로 담을 때 장 본 기록에는 고른 품목이 빠짐없이 남아요. 이미 샀어요에 있던 품목도 기록에서는 빠지지 않아요.","저장한 직후 기록에 품목이 모두 들어갔는지 스스로 확인하고, 모자라면 바로 다시 맞춰요.","영수증 사진을 가족에게 올리는 기능이 안 될 때 이유를 솔직하게 알려 줘요."]],["5.1",["오늘 밥상 위쪽의 ‘담당’ 줄이 화면이 좁은 폰에서도 한 줄로 보여요.","오늘 저녁 메뉴 글자 크기를 점심 메뉴와 똑같이 맞췄어요."]],["5.0",["새 버전 알림을 Google Play 앱 내 업데이트로 바꿨어요. 새 버전이 나오면 앱을 열 때 [나중에]·[업데이트] 창이 뜨고, [업데이트]를 누르면 쓰는 동안 받아 두었다가 [다시 시작]으로 바뀌어요. 누르기 전에는 아무것도 받지 않아요.","설정 맨 아래 ‘앱 버전’에 [업데이트 확인]과 [새 소식 보기] 버튼이 생겼어요. 업데이트 뒤 처음 열면 ‘업데이트가 완료됐어요’와 달라진 점을 보여 줘요.","Play로 설치하지 않은 앱이면 예전처럼 사이트 확인으로 조용히 알려 줘요."]],["4.9",["앱을 켤 때 화면 그리기가 중간에 멈추는 문제를 고쳤어요. 장 본 기록이 있는 폰에서 장보기 달력이 비고, 새 버전 알림과 가족 실시간 연결이 시작되지 않던 문제예요.","이상한 모양의 장 본 기록(날짜·품목이 없거나 형식이 다른 것)은 지우지 않고 고쳐 읽어요. 화면 한 부분이 오류가 나도 다른 부분은 계속 보여요.","설정의 앱 버전 아래에 ‘새 버전 확인’ 결과(최신인지, 못 했다면 이유)와 [지금 확인] 버튼을 넣었어요."]],["4.8",["메뉴가 사라지지 않게 지켜요. 업데이트 직전·하루 한 번·메뉴를 지우기 전에 이 폰이 상태를 자동으로 남겨 두고, 설정의 [자동 보관본]에서 되돌릴 수 있어요.","저장된 내용을 읽지 못하면 예시 메뉴로 덮지 않고 자동 보관본에서 먼저 되살려요. 저장 공간이 모자라면 알려 줘요.","가족이 보낸 변경으로 메뉴가 없어지면 알려 주고 [되돌리기]를 눌러 바로 되살릴 수 있어요.","오늘 밥상에서 아침·점심·저녁을 같은 카드로 보여 주고, ‘오늘 메뉴가 바뀌었어요’ 안내는 작은 한 줄로 줄였어요."]],["4.7",["영수증 읽기가 좋아졌어요. 품목 부분만 골라 읽고, 위쪽 가게 안내와 아래쪽 카드·포인트 글, 할인·행사 줄은 품목에서 빼요. 합계 검산에는 할인까지 계산해요.","읽은 줄을 고칠 때 키보드에 가려지지 않아요. 연필을 누르면 그 줄이 키보드 위에 바로 보여요.","장 본 기록에서 산 것의 이름을 고치고, 한 가지 더하고, 뺄 수 있어요. 뺀 것은 [되돌리기]가 떠요.","영수증 사진은 품목과 합계 부분만 잘라 작게 줄여 보관해요. 기록 안에 작은 사진이 보이고 [크게 보기]로 두 손가락으로 키워 볼 수 있어요. 사진 보관은 기본으로 켜져 있고 올릴 때 끌 수 있어요."]],["4.6",["[비우기]가 [정리하기]로 바뀌었어요. 산 것은 지워지지 않고 ‘장 본 날’ 기록으로 남아요.","장보기 탭 맨 아래 장보기 달력에서 날짜별로 장 본 것을 다시 볼 수 있어요. 눌러서 [사야 할 것에 담기]도 돼요.","계획 달력에 장 본 날 갈색 점이 생기고, 그날을 열면 장 본 것 줄이 나와요. 식단과는 따로 두어요.","영수증을 올릴 때 ‘장 본 날’을 고를 수 있어요. 며칠 뒤에 올려도 돼요. 기록에서 날짜도 바꿀 수 있어요.","자주 산 것을 눌러 담고, 최근에 산 것을 적으면 알려 줘요. 금액은 저장하지 않고, 기록은 24개월 남아요.","영수증 사진 저장 크기를 줄이고 사용량 표시를 바로잡았어요."]],["4.5",["장 본 영수증을 [📷 찍기]로 바로 찍을 수 있어요.","[🖼️ 사진 고르기]를 누르면 안드로이드 사진 선택 화면이 바로 열려요.","영수증을 폰 안에서 훨씬 빨리 읽어요(구글 글자 읽기 사용, 사진은 폰 밖으로 보내지 않아요). 이 기능을 못 쓰는 폰은 예전 방식으로 읽어요.","읽은 결과에서 줄 옆 ✏️로 그 줄만 고치고, 합계 옆 ✏️로 영수증 합계도 고칠 수 있어요. [읽은 글자 보기]로 읽은 글을 확인해요.","원하면 영수증 사진(품목 부분만)을 가족과 함께 보관하고, 설정에서 저장 공간을 볼 수 있어요. (선택)"]],["4.4",["영수증 확인 창의 아래 버튼([이대로 붙이기] 등)이 창 맨 아래에 고정되어, 품목이 많아도 항상 보이고 눌려요. 합계에 맞춰 채운 줄은 ‘합계에 맞춰 채웠어요’라고 알려 줘요."]],["4.3",["장보기 탭 맨 아래에 [🧾 장 본 영수증]이 생겼어요. 영수증 사진을 고르거나 쿠팡 같은 글을 붙여넣으면 산 것을 읽어서, 사야 할 것에 있던 건 ‘샀어요’로 옮기고 없던 건 샀어요에 더해요. 읽은 금액을 영수증 합계와 맞춰 보고 잘못 읽은 숫자와 빠진 금액을 바로잡아 주황 줄로 알려 줘요. [✏️ 고치기]를 누르면 전체 목록이 수정 모드가 되어 고칠 줄의 이름·금액만 바로 고칠 수 있고, 한 번 고친 이름은 다음 영수증에서 자동으로 바로잡아요. 사진은 저장하지 않고, 금액은 검산에만 쓰며 저장하지 않아요. 가족에게는 산 것 이름만 보여요. (선택)"]],["4.1",["오늘 밥상 화면의 칸 사이 간격을 줄여서 한눈에 더 많이 보여요. 글자와 버튼 크기는 그대로예요."]],["4.0",["지난 날에도 ‘나 못 먹었어요’를 표시할 수 있어요. 달력에서 그날을 눌러 고치거나, 오늘 밥상의 어제 안내에서 바로 누르세요. 늦게 들어와 못 먹은 다음 날에도 고칠 수 있어요. (선택)"]],["3.9",["식단 담당을 아직 정하지 않았을 때도 식단 위쪽에 가로 초록 바로 보여요. ‘담당 가족 모두 · 누구나 고쳐요’라고 알려 주고, 오른쪽 [담당 정하기]로 바로 정할 수 있어요. (선택)"]],["3.8",["‘새로워요’ 표시가 업데이트 후 처음 연 뒤, 앱을 닫았다가 다시 열면 사라져요. 기능을 써 본 표시도 바로 사라지도록 고쳤어요."]],["3.7",["가족이 먹고 싶어요·식단·장보기를 바꾸면 ‘인찬엄마가 먹고 싶어요에서 ‘1등급한우’를 뺐어요’처럼 누가 무엇을 했는지 알려 줘요.","맨 위 [🕘 최근 변경]에서 지난 7일(최대 30개)의 변경을 볼 수 있고, 지운 것은 [되살리기]로 되돌려요. 가족이 모두 3.7로 업데이트해야 기록이 빠짐없이 남아요."]],["3.6",["식단 위쪽의 담당 표시를 한 줄로 줄이고 더 눈에 띄게 했어요. 담당이 아닌 폰은 ‘이 폰은 보기만’이라고 보여요.","가족이 오늘 메뉴를 바꾸면 오늘 저녁 메뉴 카드 위에 ‘오늘 메뉴가 바뀌었어요’ 띠로 알려 주고, 남긴 이유도 함께 보여요."]],["3.5",["식단을 바꾼 직후 [이유 남기기]가 잠깐 떠요. 한 줄 이유를 남기면 그 날짜 카드와 오늘 밥상에 ‘💬 엄마 · 외식으로 바꿨어요’로 가족에게 보여요. 가족이 함께 쓸 때만 나오는 선택 기능이에요."]],["3.4",["지운 메뉴는 아래에 잠깐 뜨는 [되돌리기]로 바로 복구할 수 있어요.","‘계획’ 탭의 [📌 시작 화면으로]를 누르면 앱을 열 때 주간 계획이나 월간 달력부터 보여요. (선택)","식단 화면 위의 ‘식단 담당’에서 식단을 정하는 사람을 정할 수 있어요. 담당이 아닌 가족은 식단 내용만 보기 전용이고, ‘못 먹어요’ 표시와 식단 공유는 그대로예요. 누구든 바꾸거나 풀 수 있어요. (선택)","가족 코드로 참여할 때 코드 문제인지 연결 문제인지 나눠서 알려 줘요.","업데이트 후 처음 열면 ‘새로 바뀐 점’이 한 번 떠요."]],["3.3",["주간 계획의 [식단 공유]에서 이번 주 식단을 예쁜 이미지로 만들어 카톡 등으로 보낼 수 있어요. 보내기 전에 미리 볼 수 있고, 글로 복사도 그대로 있어요.","처음 쓰는 분을 위해 비어 있는 주에는 자동 짜기·지난주 가져오기를 한 줄로 알려 줘요.","가족 식단표를 만든 뒤 아직 아무도 들어오지 않았다면 초대 글을 다시 보낼 수 있고, 가족이 합류하면 알려 줘요. 설정의 가족 공유에도 함께 보는 가족 수가 보여요."]],["3.2",["이름을 바꾸면 PC·폰에 남은 옛 이름도 함께 바뀌어, 가족 목록에 같은 사람이 두 번 보이지 않아요.","이미 두 번 보이는 이름은 설정에서 ‘나예요’를 눌러 합칠 수 있어요."]],["3.1",["아래 메뉴를 둥근 바와 그림 아이콘으로 바꿨어요. ‘메뉴·메모’는 ‘메뉴·레시피’로 이름을 바꿨어요.","메뉴 목록에 ▶영상·블로그 표시가 붙고, 위쪽 버튼으로 레시피가 있는 메뉴나 즐겨찾기만 모아 볼 수 있어요.","설정을 가족 공유 / 나와 우리 집 / 보관과 도움 세 묶음으로 정리했어요. 눌러서 열어 봐요."]],["3.0",["메뉴를 누르면 [레시피] 탭이 먼저 보이고, 그 옆에 [메모] 탭이 있어요."]],["2.9",["설정의 가족 공유에 [코드만 복사] 버튼을 넣었어요. 카톡 초대 글 없이 가족 코드만 복사해 문자·메모 등으로 알려 줄 수 있어요. 화면에는 전과 같이 코드 앞부분만 보여요.","메뉴를 누르면 [메모] [레시피] 탭이 생겼어요. 자주 보는 유튜브·블로그 주소를 메뉴당 3개까지 넣으면 ‘메뉴 이름 레시피 영상 ▶’ 카드로 보여요. 누르면 유튜브가 열리고 뒤로 가면 앱으로 돌아와요. 가족 모두에게 함께 보여요.","설정의 끼니 시간 버튼 12개를 ‘우리 집 밥 시간’ 선택 3개로 줄였어요. 기본은 아침 7시, 점심 12시, 저녁 7시이고 30분 단위로 골라요. 밥 시간이 가까울 때 ‘못 먹어요’를 누르면 따뜻하게 안내해요."]],["2.8",["오늘 밥상 카드를 칸으로 나눴어요. 오늘 저녁 메뉴, 저녁이 바뀌었을 때, 함께 먹는 가족이 서로 다른 색 칸으로 보여요.","반찬이 없는 날은 빈 밑반찬 줄을 숨겨요."]],["2.7",["계획 탭의 주간 계획·월간 달력·돌아보기를 아이콘이 있는 알약 버튼으로 바꿔 한눈에 보여요.","주간 계획 위쪽을 줄여 요일별 메뉴가 더 빨리 보여요. 요약은 한 줄로, '건강식으로 짜기'는 '가볍게 짜기'로 바꿨어요.","오늘 밥상·장보기·메뉴·설정 화면을 같은 디자인으로 다듬었어요. 메뉴·메모에 메뉴 찾기가 생겼어요."]],["2.6",["가족을 쉽게 초대하고 합류할 수 있어요. 가족 초대하기 한 번이면 초대 글이 만들어지고, 받은 가족은 글을 복사해 두고 앱을 열어 [참여하기]만 누르면 돼요.","이미 식단이 있는 폰도 가족 식단에 합칠 수 있어요.","가족이 바꾼 오늘 메뉴에 표시가 붙어요. 설정에서 폰 알림을 켜면(선택) 앱을 닫아도 바뀐 걸 알려 줘요.","앱 평가하기를 설정에 두었어요. 요약 이미지 아래에 앱 이름 한 줄이 들어가요."]],["2.5",["아래 탭을 줄였어요. 계획 탭 안에서 주간 계획, 월간 달력, 돌아보기를 오갈 수 있어요.","돌아보기에서 한 주·한 달·전체의 집밥 비율, 자주 먹은 메뉴, 요일별·가족별 저녁, 칼로리 흐름을 볼 수 있어요.","함께 먹은 날 이어달리기, 오랜만에 먹을 메뉴, 요약 이미지 공유, 달력 날짜 점 색을 더했어요."]],["2.4",["끼니별 메뉴의 대략적인 칼로리를 오늘 밥상과 주간 계획에 참고용으로 보여줘요."]],["2.3",["주간 계획의 요일 카드에서도 ‘+ 빠지는 가족’으로 못 먹어요·늦게 먹어요를 표시할 수 있어요.","빠지는 가족이 있는 날은 요일 카드에 먹는 인원이 보이고, 한 주 자동으로 짜기는 모두 못 먹는 끼니를 건너뛰어요.","설정 탭에 앱 버전과 버전별 업데이트 내역을 넣었어요."]],["2.2",["개발자 답변이 앱에 안 보이던 문제를 고쳤어요.","의견 화면에 [답변 확인] 버튼을 넣었어요. 설정에서 의견 화면을 열거나 앱으로 돌아오면 답변을 다시 확인해요."]],["2.1",["달력에서 날짜를 눌러 ‘나 못 먹어요’·‘나 늦게 먹어요’를 미리 표시할 수 있어요.","미리 표시한 빠짐이 주간 계획과 오늘 밥상의 내일 칸에도 보여요.","다른 가족이 앞으로 2주 안에 빠짐을 표시하면 날짜와 함께 알려 줘요."]],["2.0",["가족이 ‘못 먹어요’·‘늦게 먹어요’를 누르면 오늘 밥상에 누가 빠지는지 보여요.","가족이 ‘알겠어요’를 누르면 알려 준 사람에게 확인 표시가 떠요.","앱을 처음 켤 때 가족에게 보일 이름을 적어요."]],["1.9",["+ 버튼을 누르면 그 칸의 메뉴만 떠서, 다른 끼니를 잘못 고치는 일이 없어요."]],["1.8",["메뉴 이름을 보고 칼로리를 넣어 주는 음식이 1,200개 넘게 늘었어요."]],["1.7",["글이 단어 단위로 깔끔하게 줄 바꿈되도록 다듬었어요.","설정 탭의 안내 문구를 짧고 쉽게 고쳤어요."]],["1.6",["앱 공유하기와 가족 초대 글에 테스트 기간 설치 방법을 넣었어요."]],["1.5",["백업을 파일로 카톡·메일에 보내고, 그 파일로 바로 복원할 수 있어요.","설정 탭의 백업 화면을 더 쉽게 바꿨어요."]],["1.4",["달력 탭에서 한 달 식단을 한눈에 보고 바로 고칠 수 있어요.","가족이 함께 쓰는 장보기 메모가 생겼어요.","'먹고 싶어요'에 올린 메뉴가 식단 짤 때 먼저 들어가요.","메뉴를 바로 입력하고, 날짜별 메모를 남길 수 있어요.","날짜 줄, 누가 바꿨는지 표시, 주 시작 요일·글자 크기 설정을 넣었어요."]],["1.3",["새 버전이 나오면 앱을 켤 때 업데이트할지 물어봐요."]],["1.2",["새 아이콘과 따뜻한 색, 가족 캐릭터로 화면을 새로 꾸몄어요.","날마다 아침·점심·저녁을 체크해 우리 집에 맞게 계획할 수 있어요.","화면을 옆으로 밀면 다음 탭으로 넘어가요.","설정 탭에 앱 사용 가이드와 PC 링크 보내기, 처음 쓰는 분께 가족 공유 안내를 넣었어요.","가족 폰끼리 동시에 메뉴를 추가하면 일부가 사라지던 문제를 고쳤어요.","화면 아래에 개발자 운영 사이트 바로가기를 추가했어요."]],["1.0",["첫 버전. 가족과 함께 먹을 한 주 밥상을 짜고, 가족 폰끼리 함께 봐요."]]];
+const HISTORY=[["5.5",["같은 날을 두 폰에서 따로 고쳐도 아침·점심·저녁 칸마다 나중에 고친 쪽을 남겨요. 밀린 변경이 있으면 ‘다른 폰 변경이 있어요’로 알리고 되돌릴 수 있어요.","기록이 아주 많아져 가족 공유 용량이 차기 전에, 오래된 달을 이 폰에 따로 보관해 공유가 멈추지 않게 했어요.","저녁 메뉴 알림을 켜면 알림이 안 올 때의 배터리 설정 안내가 한 줄 나와요.","가족 코드로 참여한 뒤 첫 화면에서 오늘 밥상 보는 법을 크게 알려 줘요."]],["5.4",["장 본 기록을 열었을 때 품목이 3개만 보이고 나머지가 잘려 보이던 문제를 고쳤어요. 기록에는 6가지가 모두 있었고, 이제 화면을 밀어서 끝까지 볼 수 있어요.","[고른 것 사야 할 것에 담기] 버튼의 작은 글이 버튼 밖으로 나가던 것을 고쳤어요."]],["5.3",["오늘 저녁 메뉴를 폰 알림으로 알려 줘요 (설정에서 켜면, 기본은 꺼짐).","오늘 저녁 카드의 [😋 잘 먹었어요]를 한 번 누르면 가족 합계만 보여요.","가족 생일·기념일을 등록하면 그날 오늘 밥상에 한 줄로 알려 줘요.","장보기 위 ‘이번 주 밥상’에서 메뉴를 누르면 메모의 ‘재료: …’ 줄을 목록에 담아요.","먹고 싶어요에 [🙋 나도]가 생겼어요. 많이 눌린 메뉴가 식단 자동 짜기에 먼저 들어가요.","최근 30일 카드에서 탄수화물·단백질·지방 비율과 경고 문구를 뺐어요."]],["5.2",["영수증으로 담을 때 장 본 기록에는 고른 품목이 빠짐없이 남아요. 이미 샀어요에 있던 품목도 기록에서는 빠지지 않아요.","저장한 직후 기록에 품목이 모두 들어갔는지 스스로 확인하고, 모자라면 바로 다시 맞춰요.","영수증 사진을 가족에게 올리는 기능이 안 될 때 이유를 솔직하게 알려 줘요."]],["5.1",["오늘 밥상 위쪽의 ‘담당’ 줄이 화면이 좁은 폰에서도 한 줄로 보여요.","오늘 저녁 메뉴 글자 크기를 점심 메뉴와 똑같이 맞췄어요."]],["5.0",["새 버전 알림을 Google Play 앱 내 업데이트로 바꿨어요. 새 버전이 나오면 앱을 열 때 [나중에]·[업데이트] 창이 뜨고, [업데이트]를 누르면 쓰는 동안 받아 두었다가 [다시 시작]으로 바뀌어요. 누르기 전에는 아무것도 받지 않아요.","설정 맨 아래 ‘앱 버전’에 [업데이트 확인]과 [새 소식 보기] 버튼이 생겼어요. 업데이트 뒤 처음 열면 ‘업데이트가 완료됐어요’와 달라진 점을 보여 줘요.","Play로 설치하지 않은 앱이면 예전처럼 사이트 확인으로 조용히 알려 줘요."]],["4.9",["앱을 켤 때 화면 그리기가 중간에 멈추는 문제를 고쳤어요. 장 본 기록이 있는 폰에서 장보기 달력이 비고, 새 버전 알림과 가족 실시간 연결이 시작되지 않던 문제예요.","이상한 모양의 장 본 기록(날짜·품목이 없거나 형식이 다른 것)은 지우지 않고 고쳐 읽어요. 화면 한 부분이 오류가 나도 다른 부분은 계속 보여요.","설정의 앱 버전 아래에 ‘새 버전 확인’ 결과(최신인지, 못 했다면 이유)와 [지금 확인] 버튼을 넣었어요."]],["4.8",["메뉴가 사라지지 않게 지켜요. 업데이트 직전·하루 한 번·메뉴를 지우기 전에 이 폰이 상태를 자동으로 남겨 두고, 설정의 [자동 보관본]에서 되돌릴 수 있어요.","저장된 내용을 읽지 못하면 예시 메뉴로 덮지 않고 자동 보관본에서 먼저 되살려요. 저장 공간이 모자라면 알려 줘요.","가족이 보낸 변경으로 메뉴가 없어지면 알려 주고 [되돌리기]를 눌러 바로 되살릴 수 있어요.","오늘 밥상에서 아침·점심·저녁을 같은 카드로 보여 주고, ‘오늘 메뉴가 바뀌었어요’ 안내는 작은 한 줄로 줄였어요."]],["4.7",["영수증 읽기가 좋아졌어요. 품목 부분만 골라 읽고, 위쪽 가게 안내와 아래쪽 카드·포인트 글, 할인·행사 줄은 품목에서 빼요. 합계 검산에는 할인까지 계산해요.","읽은 줄을 고칠 때 키보드에 가려지지 않아요. 연필을 누르면 그 줄이 키보드 위에 바로 보여요.","장 본 기록에서 산 것의 이름을 고치고, 한 가지 더하고, 뺄 수 있어요. 뺀 것은 [되돌리기]가 떠요.","영수증 사진은 품목과 합계 부분만 잘라 작게 줄여 보관해요. 기록 안에 작은 사진이 보이고 [크게 보기]로 두 손가락으로 키워 볼 수 있어요. 사진 보관은 기본으로 켜져 있고 올릴 때 끌 수 있어요."]],["4.6",["[비우기]가 [정리하기]로 바뀌었어요. 산 것은 지워지지 않고 ‘장 본 날’ 기록으로 남아요.","장보기 탭 맨 아래 장보기 달력에서 날짜별로 장 본 것을 다시 볼 수 있어요. 눌러서 [사야 할 것에 담기]도 돼요.","계획 달력에 장 본 날 갈색 점이 생기고, 그날을 열면 장 본 것 줄이 나와요. 식단과는 따로 두어요.","영수증을 올릴 때 ‘장 본 날’을 고를 수 있어요. 며칠 뒤에 올려도 돼요. 기록에서 날짜도 바꿀 수 있어요.","자주 산 것을 눌러 담고, 최근에 산 것을 적으면 알려 줘요. 금액은 저장하지 않고, 기록은 24개월 남아요.","영수증 사진 저장 크기를 줄이고 사용량 표시를 바로잡았어요."]],["4.5",["장 본 영수증을 [📷 찍기]로 바로 찍을 수 있어요.","[🖼️ 사진 고르기]를 누르면 안드로이드 사진 선택 화면이 바로 열려요.","영수증을 폰 안에서 훨씬 빨리 읽어요(구글 글자 읽기 사용, 사진은 폰 밖으로 보내지 않아요). 이 기능을 못 쓰는 폰은 예전 방식으로 읽어요.","읽은 결과에서 줄 옆 ✏️로 그 줄만 고치고, 합계 옆 ✏️로 영수증 합계도 고칠 수 있어요. [읽은 글자 보기]로 읽은 글을 확인해요.","원하면 영수증 사진(품목 부분만)을 가족과 함께 보관하고, 설정에서 저장 공간을 볼 수 있어요. (선택)"]],["4.4",["영수증 확인 창의 아래 버튼([이대로 붙이기] 등)이 창 맨 아래에 고정되어, 품목이 많아도 항상 보이고 눌려요. 합계에 맞춰 채운 줄은 ‘합계에 맞춰 채웠어요’라고 알려 줘요."]],["4.3",["장보기 탭 맨 아래에 [🧾 장 본 영수증]이 생겼어요. 영수증 사진을 고르거나 쿠팡 같은 글을 붙여넣으면 산 것을 읽어서, 사야 할 것에 있던 건 ‘샀어요’로 옮기고 없던 건 샀어요에 더해요. 읽은 금액을 영수증 합계와 맞춰 보고 잘못 읽은 숫자와 빠진 금액을 바로잡아 주황 줄로 알려 줘요. [✏️ 고치기]를 누르면 전체 목록이 수정 모드가 되어 고칠 줄의 이름·금액만 바로 고칠 수 있고, 한 번 고친 이름은 다음 영수증에서 자동으로 바로잡아요. 사진은 저장하지 않고, 금액은 검산에만 쓰며 저장하지 않아요. 가족에게는 산 것 이름만 보여요. (선택)"]],["4.1",["오늘 밥상 화면의 칸 사이 간격을 줄여서 한눈에 더 많이 보여요. 글자와 버튼 크기는 그대로예요."]],["4.0",["지난 날에도 ‘나 못 먹었어요’를 표시할 수 있어요. 달력에서 그날을 눌러 고치거나, 오늘 밥상의 어제 안내에서 바로 누르세요. 늦게 들어와 못 먹은 다음 날에도 고칠 수 있어요. (선택)"]],["3.9",["식단 담당을 아직 정하지 않았을 때도 식단 위쪽에 가로 초록 바로 보여요. ‘담당 가족 모두 · 누구나 고쳐요’라고 알려 주고, 오른쪽 [담당 정하기]로 바로 정할 수 있어요. (선택)"]],["3.8",["‘새로워요’ 표시가 업데이트 후 처음 연 뒤, 앱을 닫았다가 다시 열면 사라져요. 기능을 써 본 표시도 바로 사라지도록 고쳤어요."]],["3.7",["가족이 먹고 싶어요·식단·장보기를 바꾸면 ‘인찬엄마가 먹고 싶어요에서 ‘1등급한우’를 뺐어요’처럼 누가 무엇을 했는지 알려 줘요.","맨 위 [🕘 최근 변경]에서 지난 7일(최대 30개)의 변경을 볼 수 있고, 지운 것은 [되살리기]로 되돌려요. 가족이 모두 3.7로 업데이트해야 기록이 빠짐없이 남아요."]],["3.6",["식단 위쪽의 담당 표시를 한 줄로 줄이고 더 눈에 띄게 했어요. 담당이 아닌 폰은 ‘이 폰은 보기만’이라고 보여요.","가족이 오늘 메뉴를 바꾸면 오늘 저녁 메뉴 카드 위에 ‘오늘 메뉴가 바뀌었어요’ 띠로 알려 주고, 남긴 이유도 함께 보여요."]],["3.5",["식단을 바꾼 직후 [이유 남기기]가 잠깐 떠요. 한 줄 이유를 남기면 그 날짜 카드와 오늘 밥상에 ‘💬 엄마 · 외식으로 바꿨어요’로 가족에게 보여요. 가족이 함께 쓸 때만 나오는 선택 기능이에요."]],["3.4",["지운 메뉴는 아래에 잠깐 뜨는 [되돌리기]로 바로 복구할 수 있어요.","‘계획’ 탭의 [📌 시작 화면으로]를 누르면 앱을 열 때 주간 계획이나 월간 달력부터 보여요. (선택)","식단 화면 위의 ‘식단 담당’에서 식단을 정하는 사람을 정할 수 있어요. 담당이 아닌 가족은 식단 내용만 보기 전용이고, ‘못 먹어요’ 표시와 식단 공유는 그대로예요. 누구든 바꾸거나 풀 수 있어요. (선택)","가족 코드로 참여할 때 코드 문제인지 연결 문제인지 나눠서 알려 줘요.","업데이트 후 처음 열면 ‘새로 바뀐 점’이 한 번 떠요."]],["3.3",["주간 계획의 [식단 공유]에서 이번 주 식단을 예쁜 이미지로 만들어 카톡 등으로 보낼 수 있어요. 보내기 전에 미리 볼 수 있고, 글로 복사도 그대로 있어요.","처음 쓰는 분을 위해 비어 있는 주에는 자동 짜기·지난주 가져오기를 한 줄로 알려 줘요.","가족 식단표를 만든 뒤 아직 아무도 들어오지 않았다면 초대 글을 다시 보낼 수 있고, 가족이 합류하면 알려 줘요. 설정의 가족 공유에도 함께 보는 가족 수가 보여요."]],["3.2",["이름을 바꾸면 PC·폰에 남은 옛 이름도 함께 바뀌어, 가족 목록에 같은 사람이 두 번 보이지 않아요.","이미 두 번 보이는 이름은 설정에서 ‘나예요’를 눌러 합칠 수 있어요."]],["3.1",["아래 메뉴를 둥근 바와 그림 아이콘으로 바꿨어요. ‘메뉴·메모’는 ‘메뉴·레시피’로 이름을 바꿨어요.","메뉴 목록에 ▶영상·블로그 표시가 붙고, 위쪽 버튼으로 레시피가 있는 메뉴나 즐겨찾기만 모아 볼 수 있어요.","설정을 가족 공유 / 나와 우리 집 / 보관과 도움 세 묶음으로 정리했어요. 눌러서 열어 봐요."]],["3.0",["메뉴를 누르면 [레시피] 탭이 먼저 보이고, 그 옆에 [메모] 탭이 있어요."]],["2.9",["설정의 가족 공유에 [코드만 복사] 버튼을 넣었어요. 카톡 초대 글 없이 가족 코드만 복사해 문자·메모 등으로 알려 줄 수 있어요. 화면에는 전과 같이 코드 앞부분만 보여요.","메뉴를 누르면 [메모] [레시피] 탭이 생겼어요. 자주 보는 유튜브·블로그 주소를 메뉴당 3개까지 넣으면 ‘메뉴 이름 레시피 영상 ▶’ 카드로 보여요. 누르면 유튜브가 열리고 뒤로 가면 앱으로 돌아와요. 가족 모두에게 함께 보여요.","설정의 끼니 시간 버튼 12개를 ‘우리 집 밥 시간’ 선택 3개로 줄였어요. 기본은 아침 7시, 점심 12시, 저녁 7시이고 30분 단위로 골라요. 밥 시간이 가까울 때 ‘못 먹어요’를 누르면 따뜻하게 안내해요."]],["2.8",["오늘 밥상 카드를 칸으로 나눴어요. 오늘 저녁 메뉴, 저녁이 바뀌었을 때, 함께 먹는 가족이 서로 다른 색 칸으로 보여요.","반찬이 없는 날은 빈 밑반찬 줄을 숨겨요."]],["2.7",["계획 탭의 주간 계획·월간 달력·돌아보기를 아이콘이 있는 알약 버튼으로 바꿔 한눈에 보여요.","주간 계획 위쪽을 줄여 요일별 메뉴가 더 빨리 보여요. 요약은 한 줄로, '건강식으로 짜기'는 '가볍게 짜기'로 바꿨어요.","오늘 밥상·장보기·메뉴·설정 화면을 같은 디자인으로 다듬었어요. 메뉴·메모에 메뉴 찾기가 생겼어요."]],["2.6",["가족을 쉽게 초대하고 합류할 수 있어요. 가족 초대하기 한 번이면 초대 글이 만들어지고, 받은 가족은 글을 복사해 두고 앱을 열어 [참여하기]만 누르면 돼요.","이미 식단이 있는 폰도 가족 식단에 합칠 수 있어요.","가족이 바꾼 오늘 메뉴에 표시가 붙어요. 설정에서 폰 알림을 켜면(선택) 앱을 닫아도 바뀐 걸 알려 줘요.","앱 평가하기를 설정에 두었어요. 요약 이미지 아래에 앱 이름 한 줄이 들어가요."]],["2.5",["아래 탭을 줄였어요. 계획 탭 안에서 주간 계획, 월간 달력, 돌아보기를 오갈 수 있어요.","돌아보기에서 한 주·한 달·전체의 집밥 비율, 자주 먹은 메뉴, 요일별·가족별 저녁, 칼로리 흐름을 볼 수 있어요.","함께 먹은 날 이어달리기, 오랜만에 먹을 메뉴, 요약 이미지 공유, 달력 날짜 점 색을 더했어요."]],["2.4",["끼니별 메뉴의 대략적인 칼로리를 오늘 밥상과 주간 계획에 참고용으로 보여줘요."]],["2.3",["주간 계획의 요일 카드에서도 ‘+ 빠지는 가족’으로 못 먹어요·늦게 먹어요를 표시할 수 있어요.","빠지는 가족이 있는 날은 요일 카드에 먹는 인원이 보이고, 한 주 자동으로 짜기는 모두 못 먹는 끼니를 건너뛰어요.","설정 탭에 앱 버전과 버전별 업데이트 내역을 넣었어요."]],["2.2",["개발자 답변이 앱에 안 보이던 문제를 고쳤어요.","의견 화면에 [답변 확인] 버튼을 넣었어요. 설정에서 의견 화면을 열거나 앱으로 돌아오면 답변을 다시 확인해요."]],["2.1",["달력에서 날짜를 눌러 ‘나 못 먹어요’·‘나 늦게 먹어요’를 미리 표시할 수 있어요.","미리 표시한 빠짐이 주간 계획과 오늘 밥상의 내일 칸에도 보여요.","다른 가족이 앞으로 2주 안에 빠짐을 표시하면 날짜와 함께 알려 줘요."]],["2.0",["가족이 ‘못 먹어요’·‘늦게 먹어요’를 누르면 오늘 밥상에 누가 빠지는지 보여요.","가족이 ‘알겠어요’를 누르면 알려 준 사람에게 확인 표시가 떠요.","앱을 처음 켤 때 가족에게 보일 이름을 적어요."]],["1.9",["+ 버튼을 누르면 그 칸의 메뉴만 떠서, 다른 끼니를 잘못 고치는 일이 없어요."]],["1.8",["메뉴 이름을 보고 칼로리를 넣어 주는 음식이 1,200개 넘게 늘었어요."]],["1.7",["글이 단어 단위로 깔끔하게 줄 바꿈되도록 다듬었어요.","설정 탭의 안내 문구를 짧고 쉽게 고쳤어요."]],["1.6",["앱 공유하기와 가족 초대 글에 테스트 기간 설치 방법을 넣었어요."]],["1.5",["백업을 파일로 카톡·메일에 보내고, 그 파일로 바로 복원할 수 있어요.","설정 탭의 백업 화면을 더 쉽게 바꿨어요."]],["1.4",["달력 탭에서 한 달 식단을 한눈에 보고 바로 고칠 수 있어요.","가족이 함께 쓰는 장보기 메모가 생겼어요.","'먹고 싶어요'에 올린 메뉴가 식단 짤 때 먼저 들어가요.","메뉴를 바로 입력하고, 날짜별 메모를 남길 수 있어요.","날짜 줄, 누가 바꿨는지 표시, 주 시작 요일·글자 크기 설정을 넣었어요."]],["1.3",["새 버전이 나오면 앱을 켤 때 업데이트할지 물어봐요."]],["1.2",["새 아이콘과 따뜻한 색, 가족 캐릭터로 화면을 새로 꾸몄어요.","날마다 아침·점심·저녁을 체크해 우리 집에 맞게 계획할 수 있어요.","화면을 옆으로 밀면 다음 탭으로 넘어가요.","설정 탭에 앱 사용 가이드와 PC 링크 보내기, 처음 쓰는 분께 가족 공유 안내를 넣었어요.","가족 폰끼리 동시에 메뉴를 추가하면 일부가 사라지던 문제를 고쳤어요.","화면 아래에 개발자 운영 사이트 바로가기를 추가했어요."]],["1.0",["첫 버전. 가족과 함께 먹을 한 주 밥상을 짜고, 가족 폰끼리 함께 봐요."]]];
 (function(){const el=$('#verCard');if(!el)return;
   el.innerHTML=`<div class="verrow"><span>앱 버전</span><b>${esc(APP_VERSION)}</b></div><div class="verrow" id="updDiag49"></div><div class="btnrow" style="justify-content:flex-start;margin:6px 0 0"><button class="btn small" type="button" id="updNow49">업데이트 확인</button><button class="btn small" type="button" id="updNews50">새 소식 보기</button></div><details id="errDiag49" style="margin-top:6px"></details>
     <details style="margin-top:10px"><summary>버전별 업데이트 내역 보기</summary><div class="verhist">${HISTORY.map(([v,l])=>`<b>${esc(v)}</b><ul>${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`).join('')}</div></details>`;
