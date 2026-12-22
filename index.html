@@ -440,7 +440,7 @@ html[data-nwoff~="pin"] .nw-pin,html[data-nwoff~="own"] .nw-own,html[data-nwoff~
 .pin34.on,.own34b.on{background:#cddbbc;border-color:#b7c9a4;font-weight:700}
 @keyframes pulse34{0%,100%{box-shadow:0 0 0 0 rgba(224,138,46,.0)}50%{box-shadow:0 0 0 6px rgba(224,138,46,.55)}}
 .pulse34{animation:pulse34 1s ease-in-out 4}
-.av56{display:inline-flex;width:22px;height:22px;border-radius:50%;font-size:11px;font-weight:700;align-items:center;justify-content:center;margin-left:3px;color:#3b2f20}.av56.dim{opacity:.4;text-decoration:line-through}.eatbox{position:relative}.eatav56{position:absolute;right:12px;top:12px;display:inline-flex}.who56{display:inline-flex;vertical-align:middle;margin-right:4px}.who56 .av56{width:18px;height:18px;font-size:10px;margin:0}.rpt56{display:inline-block}.lw56{float:right;margin:-6px 0 0 8px}.undo34{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;white-space:nowrap;bottom:calc(106px + env(safe-area-inset-bottom,0px))}
+.av56{display:inline-flex;min-width:22px;height:22px;padding:0 4px;box-sizing:border-box;border-radius:999px;font-size:11px;white-space:nowrap;font-weight:700;align-items:center;justify-content:center;margin-left:3px;color:#3b2f20}.av56.dim{opacity:.4;text-decoration:line-through}.eatbox{position:relative}.eatav56{position:absolute;right:12px;top:12px;display:inline-flex}.who56{display:inline-flex;vertical-align:middle;margin-right:4px}.who56 .av56{min-width:18px;height:18px;padding:0 3px;font-size:10px;margin:0}.rpt56{display:inline-block}.lw56{float:right;margin:-6px 0 0 8px}.undo34{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;white-space:nowrap;bottom:calc(106px + env(safe-area-inset-bottom,0px))}
 .undo34 button{background:#AFCBA3;color:#2C3A24;font-weight:700;border:0;border-radius:999px;padding:6px 14px;font-size:14px}
 .jnerr{color:var(--meat);margin:6px 0 10px;line-height:1.55}.jnerr.net{color:var(--warn);background:var(--warn-soft);border-radius:12px;padding:8px 10px}
 .wn ul{padding:0;margin:10px 0 12px}.wn li{list-style:none;margin:0 0 14px;display:flex;gap:10px}.wn .ic{flex:none;width:36px;height:36px;border-radius:12px;background:var(--accent-soft);text-align:center;line-height:36px;font-size:19px}
@@ -1070,7 +1070,7 @@ function dishByName(name,type){const n=name.trim();if(!n)return null;let d=S.dis
 // 최근에 먹은(또는 잡힌) 날짜
 function lastUsedMap(){const m={};Object.entries(S.days).forEach(([k,d])=>{[...d.mains,...d.lunch,...d.bf].forEach(x=>{if(!m[x.dishId]||k>m[x.dishId])m[x.dishId]=k});d.sides.forEach(id=>{if(!m[id]||k>m[id])m[id]=k})});return m}
 const AVC56=['#F6C9A8','#BFD4A8','#F3E08A','#C9DCE8','#E8C6D8','#D8CBE8'];
-function lab56(n){const a=[...n];let L=0;famList().forEach(f=>{const b=[...f.n];if(f.n===n||b[0]!==a[0])return;let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;if(i>L)L=i});return a[L]||a[0]}
+function lab56(n){const a=[...n];let L=0;famList().forEach(f=>{const b=[...f.n];if(f.n===n||b[0]!==a[0])return;let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;if(i>L)L=i});return a.slice(a[L]?L:0,(a[L]?L:0)+2).join('')}
 function av56(n,dim){n=(n||'').trim();if(!n)return '';let h=0;for(const c of n)h=(h*31+c.codePointAt(0))>>>0;return `<span class="av56${dim?' dim':''}" style="background:${AVC56[h%AVC56.length]}" title="${esc(n)}">${esc(lab56(n))}</span>`}
 const CHO56='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 function cho56(t){let r='';for(const c of t){const x=c.codePointAt(0);r+=(x>=0xAC00&&x<=0xD7A3)?CHO56[Math.floor((x-0xAC00)/588)]:c}return r}
