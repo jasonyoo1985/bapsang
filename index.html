@@ -1070,7 +1070,8 @@ function dishByName(name,type){const n=name.trim();if(!n)return null;let d=S.dis
 // 최근에 먹은(또는 잡힌) 날짜
 function lastUsedMap(){const m={};Object.entries(S.days).forEach(([k,d])=>{[...d.mains,...d.lunch,...d.bf].forEach(x=>{if(!m[x.dishId]||k>m[x.dishId])m[x.dishId]=k});d.sides.forEach(id=>{if(!m[id]||k>m[id])m[id]=k})});return m}
 const AVC56=['#F6C9A8','#BFD4A8','#F3E08A','#C9DCE8','#E8C6D8','#D8CBE8'];
-function av56(n,dim){n=(n||'').trim();if(!n)return '';let h=0;for(const c of n)h=(h*31+c.codePointAt(0))>>>0;return `<span class="av56${dim?' dim':''}" style="background:${AVC56[h%AVC56.length]}" title="${esc(n)}">${esc([...n][0])}</span>`}
+function lab56(n){const a=[...n];let L=0;famList().forEach(f=>{const b=[...f.n];if(f.n===n||b[0]!==a[0])return;let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;if(i>L)L=i});return a[L]||a[0]}
+function av56(n,dim){n=(n||'').trim();if(!n)return '';let h=0;for(const c of n)h=(h*31+c.codePointAt(0))>>>0;return `<span class="av56${dim?' dim':''}" style="background:${AVC56[h%AVC56.length]}" title="${esc(n)}">${esc(lab56(n))}</span>`}
 const CHO56='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 function cho56(t){let r='';for(const c of t){const x=c.codePointAt(0);r+=(x>=0xAC00&&x<=0xD7A3)?CHO56[Math.floor((x-0xAC00)/588)]:c}return r}
 function nameMatch56(name,q){if(!q)return true;name=name.toLowerCase();if(name.includes(q))return true;if(/^[ㄱ-ㅎ\s]+$/.test(q)){const c=cho56(name).replace(/\s/g,''),qq=q.replace(/\s/g,'');return !!qq&&c.includes(qq)}return false}
